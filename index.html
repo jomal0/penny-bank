@@ -65,7 +65,7 @@
     <nav aria-label="Sections">
       <button type="button" data-tab="home" aria-pressed="true"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></svg>Home</button>
       <button type="button" data-tab="save" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11a7 6 0 0 1 14 0v3l-2 2v3h-3v-2h-4v2H7v-3l-2-2zM10 8h4"/></svg>Savings</button>
-      <button type="button" data-tab="box" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-4 3-6 6-6s6 2 6 6M16 4a3.5 3.5 0 0 1 0 7M18 14c2 1 3 3 3 6"/></svg>Box &amp; people</button>
+      <button type="button" data-tab="box" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-4 3-6 6-6s6 2 6 6M16 4a3.5 3.5 0 0 1 0 7M18 14c2 1 3 3 3 6"/></svg>People</button>
       <button type="button" data-tab="report" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M12 20V4M19 20v-6"/></svg>Report</button>
       <button type="button" data-tab="more" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg>More</button>
     </nav>
@@ -118,8 +118,8 @@
     </div>
 
     <div data-panel="box" hidden>
-    <section class="card"><h2>Box hand</h2><ul id="boxes"></ul></section>
-    <details class="card">
+    <section class="card" hidden><h2>Box hand</h2><ul id="boxes"></ul></section>
+    <details class="card" hidden>
       <summary>Add a box hand</summary>
       <form id="box-form">
         <label>Name <input name="boxName" required maxlength="80" placeholder="Work box"></label>
@@ -202,7 +202,6 @@
         <li><code>move 5000 from bank to cash</code></li>
         <li><code>lend 5000 to John</code>, then <code>John paid me 2000</code></li>
         <li><code>borrow 10000 from Mary</code>, then <code>pay back Mary 3000</code></li>
-        <li><code>paid box hand</code> or <code>got my box hand</code></li>
         <li><code>balance</code> or <code>undo</code></li>
       </ul>
     </details>

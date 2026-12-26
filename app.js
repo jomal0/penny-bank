@@ -805,7 +805,7 @@
         el('small', {}, d === 0 ? 'same as the period before' : `${fmt(Math.abs(d))} ${d > 0 ? 'more' : 'less'} than the period before`));
     };
     const daysSoFar = Math.max(1, L.daysBetween(range.from, range.to < today() ? range.to : today()) + 1);
-    $('report').replaceChildren(stat('Money in', 'income'), stat('Spent', 'spent'), stat('Put into savings', 'saved'), stat('Paid into box hand', 'box'),
+    $('report').replaceChildren(stat('Money in', 'income'), stat('Spent', 'spent'), stat('Put into savings', 'saved'), ...(now.box || prev.box ? [stat('Paid into box hand', 'box')] : []),
       line('Spent per day', fmt(Math.round(now.spent / daysSoFar))),
       line('Savings rate', now.income > 0 ? `${Math.round((now.saved + now.box) / now.income * 100)}% of money in` : 'no income yet'));
 
