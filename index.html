@@ -71,14 +71,24 @@
     </nav>
 
     <div data-panel="home">
+    <section class="card">
+      <div class="row"><h2>Quick buttons</h2><button type="button" id="quick-edit" class="link">Edit</button></div>
+      <div id="quick" class="chips"></div>
+    </section>
     <section class="card" id="due-card" hidden><h2>Bills due</h2><ul id="due"></ul></section>
     <section class="card"><h2>Safe to spend</h2><div id="safe-view"></div></section>
     <section class="card" id="limit" hidden></section>
     <section class="card" id="home-target" hidden><h2>This month's savings</h2><div id="home-target-view"></div></section>
+    <section class="card">
+      <div class="row"><h2>Budgets</h2><button type="button" id="budget-edit" class="link">Set budgets</button></div>
+      <ul id="budgets"></ul>
+    </section>
     <section class="card"><h2>Wallets</h2><dl id="wallets" class="wallets"></dl><small>Includes money set aside in savings.</small></section>
     <section class="card"><h2>Savings goals</h2><ul id="goals"></ul></section>
     <section class="card">
       <div class="row"><h2>History</h2><button type="button" id="export" class="link">Download CSV</button></div>
+      <form id="search-form" role="search"><input id="search" type="search" enterkeyhint="search" autocomplete="off" placeholder="How much on taxis this month?" aria-label="Search your history"></form>
+      <p id="search-answer" aria-live="polite"></p>
       <ul id="history"></ul>
       <button type="button" id="more" class="link" hidden>Show more</button>
     </section>
@@ -128,11 +138,21 @@
 
     <div data-panel="report" hidden>
     <section class="card">
-      <h2>Monthly report</h2>
-      <label>Month <input type="month" id="month"></label>
+      <h2>Report</h2>
+      <div class="segments" role="group" aria-label="Period">
+        <button type="button" data-period="week" aria-pressed="false">Weekly</button>
+        <button type="button" data-period="month" aria-pressed="true">Monthly</button>
+        <button type="button" data-period="custom" aria-pressed="false">Custom</button>
+      </div>
+      <div id="period-step" class="row stepper"><button type="button" id="period-prev" class="ghost" aria-label="Earlier">‹</button><strong id="period-name"></strong><button type="button" id="period-next" class="ghost" aria-label="Later">›</button></div>
+      <div id="period-custom" class="dates" hidden><label>From <input type="date" id="from"></label><label>To <input type="date" id="to"></label></div>
       <ul id="report"></ul>
+      <button type="button" id="report-csv" class="link">Download this report (CSV)</button>
     </section>
-    <section class="card"><h2>Where it went</h2><ul id="categories"></ul></section>
+    <section class="card"><h2>Money in and spent</h2><div id="bars"></div><small><span class="key"></span>Money in <span class="key out"></span>Spent</small></section>
+    <section class="card"><h2>Where it went</h2><div id="donut"></div><ul id="categories"></ul></section>
+    <section class="card"><h2>Available money over time</h2><div id="trend"></div></section>
+    <section class="card"><h2>Biggest spends</h2><ul id="top"></ul></section>
     </div>
 
     <div data-panel="more" hidden>
@@ -174,6 +194,8 @@
         <li><code>take 2000 from laptop</code></li>
         <li><code>monthly target 20000</code> to save each month</li>
         <li><code>limit 80000</code> monthly spending limit</li>
+        <li><code>budget 30000 food</code> monthly budget for one category</li>
+        <li><code>how much did I spend on taxis last month?</code></li>
         <li><code>can i afford 20000</code></li>
         <li><code>bill 8000 light on 15th</code> reminds you, takes nothing until paid</li>
         <li><code>spend 3000 from bank</code> or <code>add 9000 to mmg</code></li>
@@ -186,6 +208,27 @@
     </details>
 
     </div>
+
+    <dialog id="quick-dialog" aria-labelledby="quick-title">
+      <h2 id="quick-title">Quick buttons</h2>
+      <ul id="quick-list"></ul>
+      <form id="quick-form">
+        <label>What you buy <input name="what" required maxlength="30" placeholder="Lunch"></label>
+        <label>Price <input name="amount" type="number" min="0.01" step="any" inputmode="decimal" required placeholder="1500"></label>
+        <label>Currency <select name="currency"><option value="GYD">Guyana dollars</option><option value="USD">US dollars</option></select></label>
+        <button>Add button</button>
+      </form>
+      <button type="button" id="quick-close" class="link">Done</button>
+    </dialog>
+
+    <dialog id="budget-dialog" aria-labelledby="budget-title">
+      <form id="budget-form">
+        <h2 id="budget-title">Monthly budgets, GY$</h2>
+        <small>Leave a box empty for no budget.</small>
+        <div id="budget-fields"></div>
+        <div class="buttons"><button type="button" id="budget-cancel" class="ghost">Cancel</button><button>Save budgets</button></div>
+      </form>
+    </dialog>
 
     <dialog id="edit-dialog" aria-labelledby="edit-title">
       <form id="edit-form" novalidate>
@@ -234,6 +277,7 @@
 <script src="logic.js"></script>
 <script src="store.js"></script>
 <script src="lock.js"></script>
+<script src="charts.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

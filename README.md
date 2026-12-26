@@ -8,6 +8,9 @@
 
 ## Code lock
 The app can ask for a 4-8 number code (More > Code lock). It keeps out casual snooping; it does not encrypt your records.
+You can also turn on Face ID or fingerprint unlock (More > Code lock). The phone does the scan; the app never sees your face or finger.
+The code always works too. If your phone accepts its passcode in place of Face ID, anyone who knows that passcode can open the app.
+
 When you create a code you are shown a recovery code once. It resets a forgotten code and keeps your records.
 If you lose both, the only way back is to erase the app's data on that device and restore a backup.
 

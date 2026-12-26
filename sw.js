@@ -1,5 +1,5 @@
 // Network first, so updates show straight away; cached copy used when offline.
-const CACHE = 'penny-bank-v6';
+const CACHE = 'penny-bank-v7';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {

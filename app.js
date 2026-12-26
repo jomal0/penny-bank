@@ -12,7 +12,7 @@
   const uid = () => (crypto.randomUUID ? crypto.randomUUID()
     : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (+c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (+c / 4)))).toString(16)));
   const today = () => L.todayLocal();
-  const settings = () => ({ defaultCurrency: 'GYD', manualRate: 0, monthlyLimit: 0, autoPercent: 0, autoGoal: '', defaultWallet: 'cash', targets: {}, ...data.settings });
+  const settings = () => ({ defaultCurrency: 'GYD', manualRate: 0, monthlyLimit: 0, autoPercent: 0, autoGoal: '', defaultWallet: 'cash', targets: {}, budgets: {}, quick: [], ...data.settings });
   const rate = () => Number(settings().manualRate) || (liveRate && liveRate.value) || FALLBACK_RATE;
   const fmt = (minor, cur = 'GY') => {
     const n = minor / 100;
@@ -135,6 +135,20 @@
     if (c.action === 'error') return say(c.message, 'warn'), false;
     if (c.action === 'balance') return say(`Available ${fmt(s.available)} (${usd(s.available)}). Saved ${fmt(s.saved)}.`), true;
     if (c.action === 'afford') { const [tone, msg] = affordAnswer(c); return say(msg, tone), true; }
+    if (c.action === 'ask') {
+      showTab('home');
+      $('search').value = c.query;
+      renderHistory();
+      $('search').scrollIntoView({ block: 'center' });
+      return say($('search-answer').textContent), true;
+    }
+    if (c.action === 'budget') {
+      const before = settings();
+      await store.saveSettings({ ...before, budgets: { ...before.budgets, [c.category]: minor / 100 } });
+      undoStack.push(() => store.saveSettings(before));
+      await refresh();
+      return say(`${c.category} budget set to ${fmt(minor)} a month.`, 'ok', true), true;
+    }
 
     if (c.action === 'undo') {
       const step = undoStack.pop();
@@ -160,6 +174,12 @@
       else if (c.action === 'spend' && limit && now.monthOut > limit) { tone = 'warn'; warn = ` You are ${fmt(now.monthOut - limit)} over this month's limit.`; }
       else if (c.action === 'spend' && limit && now.monthOut > limit * 0.8) { tone = 'warn'; warn = ` ${fmt(limit - now.monthOut)} left in this month's limit.`; }
       if (c.action === 'spend' && now.wallets[tx.wallet] < 0) { tone = 'warn'; warn += ` Your ${L.WALLETS[tx.wallet]} wallet is below zero.`; }
+      const budget = c.action === 'spend' && tx.occurred_on.slice(0, 7) === today().slice(0, 7) ? (settings().budgets[tx.category] || 0) * 100 : 0;
+      if (budget) {
+        const used = now.categories[tx.category] || 0;
+        if (used > budget) { tone = 'warn'; warn += ` ${tx.category} is ${fmt(used - budget)} over budget.`; }
+        else if (used >= budget * 0.8) { tone = 'warn'; warn += used === budget ? ` Your ${tx.category} budget is used up.` : ` Only ${fmt(budget - used)} left in your ${tx.category} budget.`; }
+      }
       say(`${c.action === 'add' ? 'Added' : 'Spent'} ${typed(c.amount, c.currency)}.${extra}${warn}`, tone, true);
       return true;
     }
@@ -295,7 +315,7 @@
   }
   const run = text => guard(() => {
     const c = parse(text);
-    if (!['error', 'empty', 'balance', 'afford'].includes(c.action)) say('Saving…');
+    if (!['error', 'empty', 'balance', 'afford', 'ask'].includes(c.action)) say('Saving…');
     return execute(c);
   });
 
@@ -315,6 +335,8 @@
       withdraw: () => `Take ${money()} out of ${c.goalName || 'General savings'}`,
       goal: () => `Goal "${c.goalName}": ${money()}${c.deadline ? ' by ' + niceDate(c.deadline) : ''}`,
       limit: () => `Monthly spending limit: ${money()}`,
+      budget: () => `${c.category} budget: ${money()} a month`,
+      ask: () => 'Search your history',
       mtarget: () => `Monthly savings target: ${money()}`,
       recurring: () => `${c.kind === 'add' ? 'Income' : c.auto ? 'Automatic payment' : 'Bill reminder'} of ${money()} ${c.frequency}, starting ${niceDate(c.startDate)}`,
       move: () => `Move ${money()} from ${L.WALLETS[c.from]} to ${L.WALLETS[c.to]}`,
@@ -381,7 +403,41 @@
       r.auto === false ? el('button', { type: 'button', class: 'link', onclick: () => calendar(r) }, 'Add to phone calendar') : null
     )) : [empty('None yet. Type: add 150000 salary every month on 25th')]));
 
-    const sorted = [...data.transactions].sort((a, b) => b.occurred_on.localeCompare(a.occurred_on) || b.created_at.localeCompare(a.created_at));
+    renderHistory();
+
+    renderExtras(s);
+
+    $('rate-line').textContent = `US$1 = GY$${rate().toFixed(2)}${Number(set.manualRate) ? ' (your rate)' : liveRate ? '' : ' (offline estimate)'}`;
+
+    const form = $('settings-form');
+    if (!form.contains(document.activeElement)) {
+      form.defaultCurrency.value = set.defaultCurrency;
+      form.defaultWallet.value = set.defaultWallet;
+      form.manualRate.value = set.manualRate || '';
+      form.monthlyLimit.value = set.monthlyLimit || '';
+      form.autoPercent.value = set.autoPercent || '';
+      form.autoGoal.replaceChildren(el('option', { value: '' }, 'Choose a goal'), ...data.goals.map(g => el('option', { value: g.id }, g.name)));
+      form.autoGoal.value = data.goals.some(g => g.id === set.autoGoal) ? set.autoGoal : '';
+    }
+  }
+  function answer(f) {
+    const about = f.terms.length ? ` on ${f.terms.join(' ')}` : '';
+    const when = f.period ? ` ${f.period}` : '';
+    const count = `${f.matches.length} ${f.matches.length === 1 ? 'entry' : 'entries'}`;
+    if (!f.matches.length) return `Nothing found${about}${when}.`;
+    if (f.kind === 'spend') return `You spent ${fmt(f.spent)}${about}${when} (${count}).`;
+    if (f.kind === 'add') return `You received ${fmt(f.income)}${f.terms.length ? ` from ${f.terms.join(' ')}` : ''}${when} (${count}).`;
+    if (f.kind === 'save') return `You saved ${fmt(f.saved)}${f.terms.length ? ` for ${f.terms.join(' ')}` : ''}${when} (${count}).`;
+    const totals = [f.spent && `spent ${fmt(f.spent)}`, f.income && `received ${fmt(f.income)}`, f.saved && `saved ${fmt(f.saved)}`].filter(Boolean).join(', ');
+    return `${count}${about}${when}${totals ? `: ${totals}` : ''}.`;
+  }
+
+  function renderHistory() {
+    const query = $('search').value.trim();
+    const found = query ? L.search(data.transactions, query, today(), data.goals) : null;
+    const sorted = found ? found.matches
+      : [...data.transactions].sort((a, b) => b.occurred_on.localeCompare(a.occurred_on) || b.created_at.localeCompare(a.created_at));
+    $('search-answer').textContent = found ? answer(found) : '';
     const label = t => {
       const goal = data.goals.find(g => g.id === t.goal_id);
       if (t.kind === 'save') return `Saved to ${goal ? goal.name : 'goal'}`;
@@ -400,24 +456,11 @@
         delButton('Delete entry', 'Delete this entry?', 'transactions', t.id)),
       el('small', {}, niceDate(t.occurred_on) + (t.kind === 'move' ? '' : ` · ${L.WALLETS[t.wallet || 'cash']}`) + (t.orig_currency === 'USD' ? ` · US$${Number(t.orig_amount)} at ${Number(t.rate).toFixed(2)}` : '')),
       el('button', { type: 'button', class: 'link edit', onclick: () => openEdit(t) }, 'Edit')
-    ))) : [empty('Start with: add 50000 salary')]));
+    ))) : [empty(found ? 'Try a shorter word, like taxi or food.' : 'Start with: add 50000 salary')]));
     $('more').hidden = sorted.length <= shown;
 
-    renderExtras(s);
-
-    $('rate-line').textContent = `US$1 = GY$${rate().toFixed(2)}${Number(set.manualRate) ? ' (your rate)' : liveRate ? '' : ' (offline estimate)'}`;
-
-    const form = $('settings-form');
-    if (!form.contains(document.activeElement)) {
-      form.defaultCurrency.value = set.defaultCurrency;
-      form.defaultWallet.value = set.defaultWallet;
-      form.manualRate.value = set.manualRate || '';
-      form.monthlyLimit.value = set.monthlyLimit || '';
-      form.autoPercent.value = set.autoPercent || '';
-      form.autoGoal.replaceChildren(el('option', { value: '' }, 'Choose a goal'), ...data.goals.map(g => el('option', { value: g.id }, g.name)));
-      form.autoGoal.value = data.goals.some(g => g.id === set.autoGoal) ? set.autoGoal : '';
-    }
   }
+
   function entryIcon(t) {
     const flow = L.FLOW[t.kind];
     const path = t.kind === 'save' || t.kind === 'withdraw' ? 'M5 11a7 6 0 0 1 14 0v3l-2 2v3h-3v-2h-4v2H7v-3l-2-2zM10 8h4' : t.kind === 'move' ? 'M5 8h13l-3-3M19 16H6l3 3' : flow > 0 ? 'M17 7 7 17M15 17H7V9' : 'M7 17 17 7M9 7h8v8';
@@ -429,7 +472,7 @@
   }
 
   let toastTimer;
-  let shown = 30, reportMonth = '';
+  let shown = 30;
 
   function download(name, text, type) {
     const url = URL.createObjectURL(new Blob([text], { type }));
@@ -692,7 +735,104 @@
     say('Backup restored.', 'ok', true);
   });
 
+  // ---------- quick buttons ----------
+  const quickText = q => `${q.name} ${q.currency === 'USD' ? 'US$' : ''}${Number(q.amount).toLocaleString('en-US')}`;
+  const tapQuick = q => guard(() => {
+    say('Saving…');
+    return execute({ action: 'spend', amount: Number(q.amount), currency: q.currency, note: q.name.toLowerCase(),
+      category: L.categorize(q.name.toLowerCase(), 'spend'), wallet: null, date: today() });
+  });
+  const saveQuick = list => guard(async () => { await store.saveSettings({ ...settings(), quick: list }); await refresh(); });
+  function renderQuick() {
+    const list = settings().quick;
+    $('quick').replaceChildren(...(list.length ? list.map(q => button(quickText(q), () => tapQuick(q), 'quick'))
+      : [button('+ Add a button', () => $('quick-dialog').showModal(), 'quick')]));
+    $('quick-list').replaceChildren(...list.map(q => el('li', {}, el('div', { class: 'row' }, el('span', {}, quickText(q)),
+      el('button', { type: 'button', class: 'x', 'aria-label': `Remove ${q.name}`, onclick: () => saveQuick(settings().quick.filter(x => x.id !== q.id)) }, '✕')))));
+  }
+
+  // ---------- category budgets ----------
+  function renderBudgets(s) {
+    const set = Object.entries(settings().budgets).filter(([, v]) => v > 0);
+    $('budgets').replaceChildren(...(set.length ? set.map(([name, v]) => {
+      const budget = Math.round(v * 100), used = s.categories[name] || 0, over = used > budget, near = used >= budget * 0.8;
+      return el('li', {},
+        el('div', { class: 'row' }, el('strong', {}, name), el('span', {}, `${fmt(used)} of ${fmt(budget)}`)),
+        bar(used / budget, near ? 'hot' : ''),
+        el('small', { class: near ? 'spend' : '' }, over ? `⚠️ Over by ${fmt(used - budget)}` : used === budget ? '⚠️ Used up' : near ? `⚠️ Close: ${fmt(budget - used)} left` : `${fmt(budget - used)} left this month`));
+    }) : [empty('Set a monthly limit for food, transport and more.')]));
+  }
+  function openBudgets() {
+    const budgets = settings().budgets;
+    $('budget-fields').replaceChildren(...L.EXPENSE_CATEGORIES.map(c =>
+      el('label', {}, c, el('input', { name: c, type: 'number', min: '0', step: 'any', inputmode: 'decimal', value: budgets[c] || '' }))));
+    $('budget-dialog').showModal();
+  }
+
+  // ---------- reports ----------
+  let period = 'month', offset = 0;
+  const dayName = (d, options) => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', options);
+  function periodRange() {
+    if (period === 'week') {
+      const from = L.addDays(L.weekStart(today()), offset * 7), to = L.addDays(from, 6);
+      return { from, to, name: offset === 0 ? 'This week' : offset === -1 ? 'Last week' : `${dayName(from, { day: 'numeric', month: 'short' })} to ${niceDate(to)}` };
+    }
+    if (period === 'month') {
+      const d = new Date(today().slice(0, 8) + '01T12:00:00');
+      d.setMonth(d.getMonth() + offset);
+      const key = L.todayLocal(d).slice(0, 7);
+      return { from: key + '-01', to: L.monthEnd(key), name: d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) };
+    }
+    let from = $('from').value || today().slice(0, 8) + '01', to = $('to').value || today();
+    if (from > to) [from, to] = [to, from];
+    return { from, to, name: `${niceDate(from)} to ${niceDate(to)}` };
+  }
+
+  function renderReport() {
+    const range = periodRange();
+    const length = L.daysBetween(range.from, range.to) + 1;
+    const prevTo = L.addDays(range.from, -1);
+    const prevFrom = period === 'month' ? prevTo.slice(0, 8) + '01' : L.addDays(prevTo, 1 - length);
+    const now = L.rangeReport(data.transactions, range.from, range.to), prev = L.rangeReport(data.transactions, prevFrom, prevTo);
+    $('period-name').textContent = range.name;
+    $('period-step').hidden = period === 'custom';
+    $('period-custom').hidden = period !== 'custom';
+    $('period-next').disabled = offset >= 0;
+
+    const stat = (name, key) => {
+      const d = now[key] - prev[key];
+      return el('li', {}, el('div', { class: 'row' }, el('span', {}, name), el('strong', {}, fmt(now[key]))),
+        el('small', {}, d === 0 ? 'same as the period before' : `${fmt(Math.abs(d))} ${d > 0 ? 'more' : 'less'} than the period before`));
+    };
+    const daysSoFar = Math.max(1, L.daysBetween(range.from, range.to < today() ? range.to : today()) + 1);
+    $('report').replaceChildren(stat('Money in', 'income'), stat('Spent', 'spent'), stat('Put into savings', 'saved'), stat('Paid into box hand', 'box'),
+      line('Spent per day', fmt(Math.round(now.spent / daysSoFar))),
+      line('Savings rate', now.income > 0 ? `${Math.round((now.saved + now.box) / now.income * 100)}% of money in` : 'no income yet'));
+
+    const points = L.timeline(data.transactions, range.from, range.to).map(p => ({ ...p,
+      name: p.size === 'month' ? dayName(p.from, { month: 'short' }) : p.size === 'week' ? dayName(p.from, { day: 'numeric', month: 'short' })
+        : dayName(p.from, length <= 7 ? { weekday: 'short' } : { day: 'numeric' }) }));
+    $('bars').replaceChildren(now.income || now.spent ? window.Charts.bars(points, `Money in ${fmt(now.income)} and spent ${fmt(now.spent)}, ${range.name}`)
+      : el('p', { class: 'empty' }, 'No money in or out in this period.'));
+    const past = points.filter(p => p.from <= today());
+    $('trend').replaceChildren(past.length && data.transactions.length ? window.Charts.line(past, `Available money, ${range.name}`)
+      : el('p', { class: 'empty' }, 'Nothing to show yet.'));
+
+    const cats = Object.entries(now.categories).sort((a, b) => b[1] - a[1]);
+    $('donut').replaceChildren(...(cats.length ? [window.Charts.donut(cats, window.Charts.short(now.spent), `Spending by category, ${range.name}`)] : []));
+    $('categories').replaceChildren(...(cats.length ? cats.map(([name, v], i) => {
+      const key = el('span', { class: 'key' });
+      key.style.background = window.Charts.COLOURS[i % window.Charts.COLOURS.length];
+      return el('li', {}, el('div', { class: 'row' }, el('strong', {}, key, name), el('span', {}, `${fmt(v)} · ${Math.round(v / now.spent * 100)}%`)));
+    }) : [empty('Nothing spent in this period.')]));
+    $('top').replaceChildren(...(now.expenses.length ? now.expenses.slice(0, 5).map(t => el('li', {},
+      el('div', { class: 'row' }, el('span', {}, t.note || t.category || 'Spending'), el('strong', {}, fmt(Number(t.amount_minor)))),
+      el('small', {}, niceDate(t.occurred_on)))) : [empty('Nothing spent in this period.')]));
+  }
+
   function renderExtras(s) {
+    renderQuick();
+    renderBudgets(s);
     renderSafe(s);
     renderTarget();
     renderForecast(s);
@@ -733,21 +873,7 @@
           st.drawn ? null : button('I got my draw', () => act('boxget'))));
     }) : [empty('No box hand yet. Add one below.')]));
 
-    reportMonth = reportMonth || today().slice(0, 7);
-    $('month').value = reportMonth;
-    const [y, m] = reportMonth.split('-').map(Number);
-    const prevMonth = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
-    const now = L.report(data.transactions, reportMonth), prev = L.report(data.transactions, prevMonth);
-    const change = key => {
-      const d = now[key] - prev[key];
-      return d === 0 ? 'same as month before' : `${fmt(Math.abs(d))} ${d > 0 ? 'more' : 'less'} than month before`;
-    };
-    const stat = (name, key) => el('li', {}, el('div', { class: 'row' }, el('span', {}, name), el('strong', {}, fmt(now[key]))), el('small', {}, change(key)));
-    $('report').replaceChildren(stat('Money in', 'income'), stat('Spent', 'spent'), stat('Put into savings', 'saved'), stat('Paid into box hand', 'box'),
-      line('Savings rate', now.income > 0 ? `${Math.round((now.saved + now.box) / now.income * 100)}% of money in` : 'no income yet'));
-    const cats = Object.entries(now.categories).sort((a, b) => b[1] - a[1]);
-    $('categories').replaceChildren(...(cats.length ? cats.map(([name, v]) => el('li', {},
-      el('div', { class: 'row' }, el('strong', {}, name), el('span', {}, fmt(v))), bar(v / cats[0][1]))) : [empty('Nothing spent this month.')]));
+    renderReport();
   }
 
   function showTab(name) {
@@ -774,19 +900,53 @@
     });
   }
 
-  function exportCsv() {
+  function exportCsv(from = '', to = '9999') {
     // A leading quote stops spreadsheet apps treating a note as a formula
     const cell = v => `"${String(v ?? '').replace(/^(?=[=+\-@])/, "'").replace(/"/g, '""')}"`;
     const rows = [['date', 'type', 'amount_gyd', 'original_amount', 'original_currency', 'category', 'note', 'goal', 'wallet', 'to_wallet', 'person']];
-    for (const t of data.transactions) rows.push([t.occurred_on, t.kind, t.amount_minor / 100, t.orig_amount, t.orig_currency, t.category, t.note,
+    for (const t of data.transactions.filter(t => t.occurred_on >= from && t.occurred_on <= to)) rows.push([t.occurred_on, t.kind, t.amount_minor / 100, t.orig_amount, t.orig_currency, t.category, t.note,
       (data.goals.find(g => g.id === t.goal_id) || {}).name, t.wallet, t.to_wallet, t.person]);
-    download(`money-${today()}.csv`, rows.map(r => r.map(cell).join(',')).join('\n'), 'text/csv');
+    download(from ? `report-${from}-to-${to}.csv` : `money-${today()}.csv`, rows.map(r => r.map(cell).join(',')).join('\n'), 'text/csv');
   }
 
   // ---------- start ----------
   function wire() {
     document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
-    $('month').addEventListener('change', e => { reportMonth = e.target.value; render(); });
+    document.querySelectorAll('[data-period]').forEach(b => b.addEventListener('click', () => {
+      period = b.dataset.period;
+      offset = 0;
+      document.querySelectorAll('[data-period]').forEach(x => x.setAttribute('aria-pressed', x === b));
+      if (period === 'custom' && !$('from').value) { $('from').value = today().slice(0, 8) + '01'; $('to').value = today(); }
+      renderReport();
+    }));
+    $('period-prev').addEventListener('click', () => { offset--; renderReport(); });
+    $('period-next').addEventListener('click', () => { offset = Math.min(0, offset + 1); renderReport(); });
+    $('from').addEventListener('change', renderReport);
+    $('to').addEventListener('change', renderReport);
+    $('search').addEventListener('input', () => { shown = 30; renderHistory(); });
+    $('search-form').addEventListener('submit', e => { e.preventDefault(); $('search').blur(); });
+    $('quick-edit').addEventListener('click', () => $('quick-dialog').showModal());
+    $('quick-close').addEventListener('click', () => $('quick-dialog').close());
+    $('quick-form').addEventListener('submit', e => {
+      e.preventDefault();
+      const f = e.target, name = f.what.value.trim(), amount = Number(f.amount.value);
+      if (!name || !(amount > 0) || amount > 1e11) return;
+      if (settings().quick.length >= 12) return say('You can have up to 12 buttons. Remove one first.', 'warn');
+      saveQuick([...settings().quick, { id: uid(), name, amount, currency: f.currency.value }]).then(() => { f.reset(); f.what.focus(); });
+    });
+    $('budget-edit').addEventListener('click', openBudgets);
+    $('budget-cancel').addEventListener('click', () => $('budget-dialog').close());
+    $('budget-form').addEventListener('submit', e => {
+      e.preventDefault();
+      const budgets = {};
+      for (const c of L.EXPENSE_CATEGORIES) { const v = Number(e.target.elements[c].value); if (v > 0 && v <= 1e11) budgets[c] = v; }
+      guard(async () => {
+        await store.saveSettings({ ...settings(), budgets });
+        $('budget-dialog').close();
+        await refresh();
+        say('Budgets saved.');
+      });
+    });
     $('box-form').addEventListener('submit', e => {
       e.preventDefault();
       const f = e.target;
@@ -857,7 +1017,8 @@
         say('Settings saved.');
       });
     });
-    $('export').addEventListener('click', exportCsv);
+    $('export').addEventListener('click', () => exportCsv());
+    $('report-csv').addEventListener('click', () => { const r = periodRange(); exportCsv(r.from, r.to); });
     $('more').addEventListener('click', () => { shown += 50; render(); });
     $('signout').addEventListener('click', async () => { await client.auth.signOut(); location.reload(); });
     // Catch up recurring entries when the app is reopened on a later day

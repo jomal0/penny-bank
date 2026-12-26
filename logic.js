@@ -65,6 +65,7 @@
     Shopping: /\b(clothes|shoes|shopping|shirt|hair|barber)\b/,
     Fun: /\b(movie|party|game|fun|outing|bar|trip|lime|liming)\b/
   };
+  const EXPENSE_CATEGORIES = [...Object.keys(CATEGORIES), 'Other'];
   const INCOME_CATEGORIES = {
     Salary: /\b(salary|pay ?check|wage\w*|work|job)\b/,
     Business: /\b(business|sale|sold|client|freelance|hustle)\b/,
@@ -186,6 +187,7 @@
     if (box) return { action: 'boxget', name: box[1] || '' };
     if (/^undo( last)?$/.test(text)) return { action: 'undo' };
     if (/^(balance|how much (do i have|money)( left)?)$/.test(text)) return { action: 'balance' };
+    if (/^(how much (did|have)\b|how much .*\b(spent|spend|earned|paid)\b|what did i\b|search\b|find\b|show me\b)/.test(text)) return { action: 'ask', query: text };
     text = text.replace(/^i\s+(?:just\s+)?/, '');
 
     let action = null;
@@ -260,7 +262,11 @@
       if (!note) return { action: 'error', message: 'Name the goal. Example: goal laptop 150000 by june' };
       return { ...base, goalName: note, deadline };
     }
-    if (action === 'limit' || action === 'mtarget') return base;
+    if (action === 'limit') {
+      const category = EXPENSE_CATEGORIES.find(c => new RegExp(`\\b${c.toLowerCase()}\\b`).test(note));
+      return category ? { ...base, action: 'budget', category } : base;
+    }
+    if (action === 'mtarget') return base;
     if (action === 'afford') return { ...base, note };
     if (/\bbox ?hand\b/.test(note) && !frequency) return { action: action === 'add' ? 'boxget' : 'boxpay', name: '' };
 
@@ -458,6 +464,8 @@
       defaultCurrency: s.defaultCurrency === 'USD' ? 'USD' : 'GYD', defaultWallet: Object.keys(WALLETS).includes(s.defaultWallet) ? s.defaultWallet : 'cash',
       manualRate: num(s.manualRate || 0, 0), monthlyLimit: num(s.monthlyLimit || 0, 0), autoPercent: num(s.autoPercent || 0, 0, 100),
       autoGoal: typeof s.autoGoal === 'string' ? s.autoGoal : '', targets, setupDone: true,
+      budgets: Object.fromEntries(EXPENSE_CATEGORIES.filter(c => (s.budgets || {})[c]).map(c => [c, num(s.budgets[c], 0)])),
+      quick: (Array.isArray(s.quick) ? s.quick.slice(0, 12) : []).map(q => ({ id: id(q && q.id), name: text(q.name).slice(0, 30), amount: num(q.amount, 0.01, 1e11), currency: currency(q.currency) })),
       payday: s.payday && s.payday.next ? { next: date(s.payday.next), frequency: every(s.payday.frequency), anchor: num(s.payday.anchor, 1, 31) } : null
     };
     return {
@@ -505,7 +513,102 @@
     return Math.max(0, Math.floor((limit - spent) / (daysIn(y, m) - d + 1)));
   }
 
-  const api = { daysBetween, nextPayday, safeToSpend, checkBackup, savedByMonth, targetFor, targetStreak, savingPace, monthsToReach, yearlyCost, WALLETS, FLOW, report, streak, boxStatus, calendarFile, parse, toMinor, summarize, nextDate, dueDates, monthlyNeeded, perDayLeft, todayLocal, addDays, categorize };
+  // ---------- reports over any period ----------
+  const weekStart = d => addDays(d, -((weekday(d) + 6) % 7)); // Monday
+  const monthEnd = m => { const [y, n] = parts(m + '-01'); return iso(y, n, daysIn(y, n)); };
+
+  function rangeReport(transactions, from, to) {
+    const r = { income: 0, spent: 0, saved: 0, box: 0, categories: {}, expenses: [] };
+    for (const t of transactions) {
+      if (t.occurred_on < from || t.occurred_on > to) continue;
+      const a = Number(t.amount_minor);
+      if (t.kind === 'add') r.income += a;
+      if (t.kind === 'spend') { r.spent += a; const c = t.category || 'Other'; r.categories[c] = (r.categories[c] || 0) + a; r.expenses.push(t); }
+      if (t.kind === 'save') r.saved += a;
+      if (t.kind === 'withdraw') r.saved -= a;
+      if (t.kind === 'box_pay') r.box += a;
+    }
+    r.expenses.sort((a, b) => Number(b.amount_minor) - Number(a.amount_minor));
+    return r;
+  }
+
+  // Days for short periods, then weeks, then months. Each has money in, spent and available at its end.
+  function timeline(transactions, from, to) {
+    const days = daysBetween(from, to) + 1;
+    const size = days <= 14 ? 'day' : days <= 120 ? 'week' : 'month';
+    const sorted = [...transactions].sort((a, b) => a.occurred_on.localeCompare(b.occurred_on));
+    const out = [];
+    let i = 0, available = 0;
+    for (; i < sorted.length && sorted[i].occurred_on < from; i++) available += FLOW[sorted[i].kind] * Number(sorted[i].amount_minor);
+    for (let start = from; start <= to && out.length < 240;) {
+      let end = size === 'day' ? start : size === 'week' ? addDays(weekStart(start), 6) : monthEnd(start.slice(0, 7));
+      if (end > to) end = to;
+      const b = { from: start, to: end, size, income: 0, spent: 0 };
+      for (; i < sorted.length && sorted[i].occurred_on <= end; i++) {
+        const t = sorted[i], a = Number(t.amount_minor);
+        available += FLOW[t.kind] * a;
+        if (t.kind === 'add') b.income += a;
+        if (t.kind === 'spend') b.spent += a;
+      }
+      b.available = available;
+      out.push(b);
+      start = addDays(end, 1);
+    }
+    return out;
+  }
+
+  // ---------- searching history ----------
+  function searchPeriod(text, today) {
+    const [y, m] = parts(today), month = today.slice(0, 7), before = m === 1 ? `${y - 1}-12` : `${y}-${pad(m - 1)}`;
+    const options = [
+      [/\btoday\b/, () => [today, today, 'today']],
+      [/\byesterday\b/, () => [addDays(today, -1), addDays(today, -1), 'yesterday']],
+      [/\bthis week\b/, () => [weekStart(today), today, 'this week']],
+      [/\blast week\b/, () => [addDays(weekStart(today), -7), addDays(weekStart(today), -1), 'last week']],
+      [/\bthis month\b/, () => [month + '-01', today, 'this month']],
+      [/\blast month\b/, () => [before + '-01', monthEnd(before), 'last month']],
+      [/\bthis year\b/, () => [`${y}-01-01`, today, 'this year']],
+      [/\blast year\b/, () => [`${y - 1}-01-01`, `${y - 1}-12-31`, 'last year']],
+      [/\b(?:in the )?(?:last|past) (\d{1,3}) days\b/, x => [addDays(today, 1 - Math.max(1, +x[1])), today, `in the last ${x[1]} days`]],
+      [/\b(?:in |during )?(january|february|march|april|june|july|august|september|october|november|december)\b|\b(?:in|during) (may)\b/, x => {
+        const n = monthIndex(x[1] || x[2]), year = n > m ? y - 1 : y, key = `${year}-${pad(n)}`, name = x[1] || x[2];
+        return [key + '-01', monthEnd(key), `in ${name[0].toUpperCase() + name.slice(1)} ${year}`];
+      }]
+    ];
+    for (const [re, make] of options) {
+      const x = text.match(re);
+      if (x) { const [from, to, label] = make(x); return { from, to, label, text: text.replace(x[0], ' ') }; }
+    }
+    return { from: null, to: null, label: '', text };
+  }
+
+  const FILLER = new Set('how much many did do does i ive have has my me the a an on for of to from in at with and or all what show search find list was were is are it money total spend spent spending pay paid cost earn earned income add added got get receive received make made save saved saving savings bought buy entries so far ever'.split(' '));
+
+  // "how much did i spend on taxis last month" -> matching entries and their totals
+  function search(transactions, query, today, goals = []) {
+    let text = String(query || '').toLowerCase().replace(/[?!.,’']/g, '').replace(/\s+/g, ' ').trim();
+    const period = searchPeriod(text, today);
+    text = period.text;
+    const kind = /\b(spend|spent|spending|pay|paid|cost|bought|buy)\b/.test(text) ? 'spend'
+      : /\b(earn|earned|income|added|got|received|receive|make|made)\b/.test(text) ? 'add'
+      : /\b(save|saved|saving|savings)\b/.test(text) ? 'save' : null;
+    const terms = text.split(' ').filter(w => w && !FILLER.has(w));
+    const forms = w => [...new Set([w, w.replace(/ies$/, 'y'), w.replace(/es$/, ''), w.replace(/s$/, '')])]
+      .filter(x => x.length > 1 || x === w).map(x => x.replace(/[^a-z0-9]/g, '\\$&'));
+    const tests = terms.map(w => new RegExp(`(?:^|[^a-z0-9])(?:${forms(w).join('|')})(?:s|es)?(?![a-z0-9])`));
+    const matches = transactions.filter(t => {
+      if (period.from && (t.occurred_on < period.from || t.occurred_on > period.to)) return false;
+      if (kind && t.kind !== kind && !(kind === 'spend' && t.kind === 'box_pay' && terms.includes('box'))) return false;
+      const goal = goals.find(g => g.id === t.goal_id);
+      const hay = [t.note, t.category, t.person, goal && goal.name, L_WORDS[t.kind], WALLETS[t.wallet || 'cash']].join(' ').toLowerCase();
+      return tests.every(re => re.test(hay));
+    }).sort((a, b) => b.occurred_on.localeCompare(a.occurred_on) || String(b.created_at).localeCompare(String(a.created_at)));
+    const sum = list => matches.filter(t => list.includes(t.kind)).reduce((n, t) => n + Number(t.amount_minor), 0);
+    return { matches, kind, terms, period: period.label, spent: sum(['spend', 'box_pay']), income: sum(['add']), saved: sum(['save']) - sum(['withdraw']) };
+  }
+  const L_WORDS = { lend: 'lent loan', borrow: 'borrowed loan', repay: 'paid back', collect: 'repaid', box_pay: 'box hand', box_get: 'box draw', move: 'moved transfer', save: 'saved', withdraw: 'withdrawn', open: 'starting balance' };
+
+  const api = { EXPENSE_CATEGORIES, weekStart, monthEnd, rangeReport, timeline, search, daysBetween, nextPayday, safeToSpend, checkBackup, savedByMonth, targetFor, targetStreak, savingPace, monthsToReach, yearlyCost, WALLETS, FLOW, report, streak, boxStatus, calendarFile, parse, toMinor, summarize, nextDate, dueDates, monthlyNeeded, perDayLeft, todayLocal, addDays, categorize };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Logic = api;
 })(this);
