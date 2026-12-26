@@ -127,3 +127,9 @@ button.edit { padding: 2px 0; font-size: .82rem; display: block; }
 input[type=file] { font-size: .85rem; }
 h1 { display: flex; align-items: center; gap: 10px; } .logo { width: 36px; height: 36px; border-radius: 10px; }
 #signout { padding: 7px 12px; background: var(--soft); color: var(--brand); font-size: .85rem; }
+#lock { text-align: center; }
+#lock::backdrop { background: var(--bg); }
+#lock input { text-align: center; font-size: 1.5rem; letter-spacing: .3em; }
+#lock form > button.link { background: none; color: var(--dim); }
+#lock-error:empty, #lock-text:empty { display: none; }
+#lock-off { margin-top: 10px; }

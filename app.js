@@ -937,6 +937,7 @@
 
   (async function start() {
     wire();
+    await window.PinLock.ready;
     $('today').textContent = new Date().toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
     const cfg = window.APP_CONFIG || {};
     try {

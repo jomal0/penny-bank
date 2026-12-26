@@ -6,6 +6,10 @@
 3. **Settings > Pages**: Source = *Deploy from a branch*, Branch = `main`, folder = `/ (root)`. Save.
 4. After a few minutes open `https://YOURNAME.github.io/penny-bank/`.
 
+## Code lock
+The app can ask for a 4-8 number code (More > Code lock). It keeps out casual snooping; it does not encrypt your records.
+If you forget it, the only way back is to erase the app's data on that device and restore a backup.
+
 ## Where your records are
 With `config.js` left blank, records stay on the device and browser you use. Save a backup regularly (More > Save a backup).
 Clearing browser data or removing the app can delete them.
