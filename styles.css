@@ -133,3 +133,6 @@ h1 { display: flex; align-items: center; gap: 10px; } .logo { width: 36px; heigh
 #lock form > button.link { background: none; color: var(--dim); }
 #lock-error:empty, #lock-text:empty { display: none; }
 #lock-off { margin-top: 10px; }
+#lock-key { display: block; margin: 12px 0; font: 600 1.35rem ui-monospace, monospace; user-select: all; }
+#lock [hidden] { display: none !important; }
+#lock-key-new { margin-top: 10px; margin-right: 16px; }

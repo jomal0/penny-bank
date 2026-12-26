@@ -8,7 +8,8 @@
 
 ## Code lock
 The app can ask for a 4-8 number code (More > Code lock). It keeps out casual snooping; it does not encrypt your records.
-If you forget it, the only way back is to erase the app's data on that device and restore a backup.
+When you create a code you are shown a recovery code once. It resets a forgotten code and keeps your records.
+If you lose both, the only way back is to erase the app's data on that device and restore a backup.
 
 ## Where your records are
 With `config.js` left blank, records stay on the device and browser you use. Save a backup regularly (More > Save a backup).
