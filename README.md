@@ -1,1 +1,18 @@
-# penny-bank
+# Penny Bank
+
+## Put it online with GitHub Pages
+1. Create a **public** repository named `penny-bank`.
+2. Upload all the files in this folder and commit.
+3. **Settings > Pages**: Source = *Deploy from a branch*, Branch = `main`, folder = `/ (root)`. Save.
+4. After a few minutes open `https://YOURNAME.github.io/penny-bank/`.
+
+## Where your records are
+With `config.js` left blank, records stay on the device and browser you use. Save a backup regularly (More > Save a backup).
+Clearing browser data or removing the app can delete them.
+
+## Optional: database and sign-in (Supabase)
+1. Create a project at supabase.com and run `schema.sql` in its SQL Editor.
+2. Put the Project URL and **publishable** key in `config.js`. Never put a secret key or database password here.
+3. In Supabase **Authentication > URL Configuration**, set Site URL and Redirect URLs to your app address.
+4. Save a backup first, create your account, then restore the backup.
+5. Turn off new sign-ups once your account exists, unless others should register.

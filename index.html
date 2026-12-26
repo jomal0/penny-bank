@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Penny Bank</title>
+<meta name="theme-color" content="#0b3d2e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Penny Bank">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+    <h1><svg class="logo" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100"><defs><radialGradient id="g2" cx="1" cy="0" r="1.3"><stop offset="0" stop-color="#138262"/><stop offset="1" stop-color="#0b3d2e"/></radialGradient></defs><rect width="100" height="100" fill="url(#g2)"/><g fill="#f3c34b"><rect x="21" y="62" width="14" height="19" rx="3"/><rect x="43" y="50" width="14" height="31" rx="3"/><rect x="65" y="37" width="14" height="44" rx="3"/></g><path d="M20 48 42 33l12 7 22-19" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><path d="M64 19h14v14" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>Penny Bank</h1><span id="today"></span>
+    <button type="button" id="signout" hidden>Sign out</button>
+  </header>
+
+  <main id="auth" hidden>
+    <form id="auth-form" class="card">
+      <h2>Sign in</h2>
+      <label>Email <input name="email" type="email" autocomplete="email" required></label>
+      <label>Password <input name="password" type="password" autocomplete="current-password" minlength="8" required></label>
+      <div class="buttons">
+        <button value="signin">Sign in</button>
+        <button value="signup" class="ghost">Create account</button>
+      </div>
+      <button type="button" id="forgot" class="link">Forgot password?</button>
+      <p id="auth-msg" role="status"></p>
+    </form>
+  </main>
+
+  <main id="app" hidden>
+    <p id="local-note" class="note" hidden>Your records are saved on this device only. Save a backup now and then under More.</p>
+
+    <div data-panel="home">
+    <section class="balance">
+      <span>Available to use</span>
+      <b id="available">GY$0</b>
+      <span id="available-usd"></span>
+      <dl>
+        <div><dt>Saved</dt><dd id="saved"></dd></div>
+        <div><dt>In this month</dt><dd id="month-in"></dd></div>
+        <div><dt>Out this month</dt><dd id="month-out"></dd></div>
+      </dl>
+    </section>
+    <p id="streak" class="streak"></p>
+    </div>
+
+    <section class="command">
+      <form id="command-form">
+        <input id="command" autocomplete="off" autocapitalize="off" enterkeyhint="done" placeholder="spend 2000 lunch" aria-label="Type a command">
+        <button type="button" id="mic" class="ghost" aria-label="Speak a command" hidden>🎤</button>
+        <button>Go</button>
+      </form>
+      <p id="preview" aria-live="polite"></p>
+      <div class="actions"><button type="button" data-fill="spend "><i><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></i>Spend</button><button type="button" data-fill="add "><i><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></i>Add</button><button type="button" data-fill="save "><i><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11a7 6 0 0 1 14 0v3l-2 2v3h-3v-2h-4v2H7v-3l-2-2zM10 8h4"/></svg></i>Save</button><button type="button" data-fill="goal "><i><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg></i>Goal</button></div>
+      <div class="chips"><button type="button" data-fill="can i afford ">Can I afford?</button><button type="button" data-fill="move ">Move</button><button type="button" data-fill="lend ">Lend</button></div>
+    </section>
+
+    <div id="toast" class="toast" role="status"></div>
+    <nav aria-label="Sections">
+      <button type="button" data-tab="home" aria-pressed="true"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></svg>Home</button>
+      <button type="button" data-tab="save" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11a7 6 0 0 1 14 0v3l-2 2v3h-3v-2h-4v2H7v-3l-2-2zM10 8h4"/></svg>Savings</button>
+      <button type="button" data-tab="box" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-4 3-6 6-6s6 2 6 6M16 4a3.5 3.5 0 0 1 0 7M18 14c2 1 3 3 3 6"/></svg>Box &amp; people</button>
+      <button type="button" data-tab="report" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V11M12 20V4M19 20v-6"/></svg>Report</button>
+      <button type="button" data-tab="more" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg>More</button>
+    </nav>
+
+    <div data-panel="home">
+    <section class="card" id="due-card" hidden><h2>Bills due</h2><ul id="due"></ul></section>
+    <section class="card"><h2>Safe to spend</h2><div id="safe-view"></div></section>
+    <section class="card" id="limit" hidden></section>
+    <section class="card" id="home-target" hidden><h2>This month's savings</h2><div id="home-target-view"></div></section>
+    <section class="card"><h2>Wallets</h2><dl id="wallets" class="wallets"></dl><small>Includes money set aside in savings.</small></section>
+    <section class="card"><h2>Savings goals</h2><ul id="goals"></ul></section>
+    <section class="card">
+      <div class="row"><h2>History</h2><button type="button" id="export" class="link">Download CSV</button></div>
+      <ul id="history"></ul>
+      <button type="button" id="more" class="link" hidden>Show more</button>
+    </section>
+
+    </div>
+
+    <div data-panel="save" hidden>
+    <section class="card">
+      <h2>Monthly savings target</h2>
+      <div id="target-view"></div>
+      <form id="target-form">
+        <label>Save each month, GY$ <input name="amount" type="number" min="0" step="any" inputmode="decimal"></label>
+        <button>Set target</button>
+      </form>
+    </section>
+    <section class="card">
+      <h2>Savings forecast</h2>
+      <label>I save this much a month, GY$ <input id="pace" type="number" min="0" step="any" inputmode="decimal"></label>
+      <small id="pace-note"></small>
+      <label>What if I save this much more, GY$ <input id="extra" type="number" min="0" step="any" inputmode="decimal"></label>
+      <div id="chart"></div>
+      <table id="forecast"></table>
+      <small>Starts from what is in your goals now. No interest is added.</small>
+    </section>
+    <section class="card"><h2>Reaching your goals</h2><ul id="sooner"></ul><small>Each date assumes all your monthly saving goes to that goal.</small></section>
+    <section class="card"><h2>Subscription check</h2><div id="subs-total"></div><ul id="subs"></ul></section>
+    </div>
+
+    <div data-panel="box" hidden>
+    <section class="card"><h2>Box hand</h2><ul id="boxes"></ul></section>
+    <details class="card">
+      <summary>Add a box hand</summary>
+      <form id="box-form">
+        <label>Name <input name="boxName" required maxlength="80" placeholder="Work box"></label>
+        <label>Each payment, GY$ <input name="amount" type="number" min="1" step="any" required></label>
+        <label>How often <select name="frequency"><option value="weekly">Weekly</option><option value="biweekly">Every 2 weeks</option><option value="monthly">Monthly</option></select></label>
+        <label>Number of hands <input name="members" type="number" min="2" max="200" required></label>
+        <label>Your turn to draw (1 = first) <input name="myTurn" type="number" min="1" max="200" required></label>
+        <label>Date of the first payment <input name="start" type="date" required></label>
+        <label>Payments you already made before today <input name="paidBefore" type="number" min="0" max="200" value="0"></label>
+        <label class="check"><input name="drawn" type="checkbox"> I already received my draw</label>
+        <button>Add box hand</button>
+      </form>
+    </details>
+    <section class="card"><h2>Who owes who</h2><ul id="people"></ul></section>
+    </div>
+
+    <div data-panel="report" hidden>
+    <section class="card">
+      <h2>Monthly report</h2>
+      <label>Month <input type="month" id="month"></label>
+      <ul id="report"></ul>
+    </section>
+    <section class="card"><h2>Where it went</h2><ul id="categories"></ul></section>
+    </div>
+
+    <div data-panel="more" hidden>
+    <section class="card">
+      <h2>Your data</h2>
+      <div class="buttons"><button type="button" id="backup">Save a backup</button><button type="button" id="setup-open" class="ghost">Run setup</button></div>
+      <label>Restore from a backup file <input id="restore-file" type="file" accept=".json,application/json"></label>
+      <div id="restore-confirm" hidden><p id="restore-info"></p><button type="button" id="restore-go">Replace with this backup</button></div>
+    </section>
+    <section class="card"><h2>Recurring and bills</h2><ul id="recurring"></ul></section>
+    <section class="card">
+      <h2>Settings</h2>
+      <form id="settings-form">
+        <label>A plain number like “spend 40” means
+          <select name="defaultCurrency"><option value="GYD">Guyana dollars</option><option value="USD">US dollars (converted to GYD)</option></select>
+        </label>
+        <label>Wallet to use when I do not say one
+          <select name="defaultWallet"><option value="cash">Cash</option><option value="bank">Bank</option><option value="mmg">Mobile money</option></select>
+        </label>
+        <label>My own rate, GY$ per US$1 (blank = daily market rate) <input name="manualRate" type="number" min="0" step="0.01" inputmode="decimal"></label>
+        <label>Monthly spending limit, GY$ <input name="monthlyLimit" type="number" min="0" step="1" inputmode="numeric"></label>
+        <label>Auto-save this % of every income <input name="autoPercent" type="number" min="0" max="100" step="1" inputmode="numeric"></label>
+        <label>Auto-save into <select name="autoGoal"></select></label>
+        <button>Save settings</button>
+      </form>
+    </section>
+
+    <details class="card">
+      <summary>Things you can type</summary>
+      <ul class="help">
+        <li><code>spend 2000 lunch</code></li>
+        <li><code>spend 40 usd shoes</code> converts to GYD</li>
+        <li><code>add 85k salary yesterday</code></li>
+        <li><code>add 150000 salary every month on 25th</code></li>
+        <li><code>add 100 usd every 2 weeks</code></li>
+        <li><code>spend 12000 internet monthly on 5th</code></li>
+        <li><code>goal laptop 150000 by june</code></li>
+        <li><code>save 5000 for laptop</code></li>
+        <li><code>take 2000 from laptop</code></li>
+        <li><code>monthly target 20000</code> to save each month</li>
+        <li><code>limit 80000</code> monthly spending limit</li>
+        <li><code>can i afford 20000</code></li>
+        <li><code>bill 8000 light on 15th</code> reminds you, takes nothing until paid</li>
+        <li><code>spend 3000 from bank</code> or <code>add 9000 to mmg</code></li>
+        <li><code>move 5000 from bank to cash</code></li>
+        <li><code>lend 5000 to John</code>, then <code>John paid me 2000</code></li>
+        <li><code>borrow 10000 from Mary</code>, then <code>pay back Mary 3000</code></li>
+        <li><code>paid box hand</code> or <code>got my box hand</code></li>
+        <li><code>balance</code> or <code>undo</code></li>
+      </ul>
+    </details>
+
+    </div>
+
+    <dialog id="edit-dialog" aria-labelledby="edit-title">
+      <form id="edit-form" novalidate>
+        <h2 id="edit-title">Edit entry</h2>
+        <label>Amount <input name="amount" type="number" min="0" step="any" inputmode="decimal"></label>
+        <label>Currency <select name="currency"><option value="GYD">Guyana dollars</option><option value="USD">US dollars</option></select></label>
+        <label>Note <input name="note" maxlength="200"></label>
+        <label id="edit-category-row">Category <select name="category"></select></label>
+        <label>Wallet <select name="wallet"><option value="cash">Cash</option><option value="bank">Bank</option><option value="mmg">Mobile money</option></select></label>
+        <label id="edit-to-row">To wallet <select name="to"><option value="cash">Cash</option><option value="bank">Bank</option><option value="mmg">Mobile money</option></select></label>
+        <label>Date <input name="date" type="date"></label>
+        <p id="edit-error" class="spend" role="alert"></p>
+        <div class="buttons"><button type="button" id="edit-cancel" class="ghost">Cancel</button><button>Save changes</button></div>
+      </form>
+    </dialog>
+
+    <dialog id="setup-dialog" aria-labelledby="setup-title">
+      <form id="setup-form">
+        <h2 id="setup-title">Set up your money</h2>
+        <small id="setup-count"></small>
+        <div data-step="balances">
+          <p>What do you have right now? Leave blank what you do not use.</p>
+          <label>Cash, GY$ <input name="cash" type="number" min="0" step="any" inputmode="decimal"></label>
+          <label>Bank, GY$ <input name="bank" type="number" min="0" step="any" inputmode="decimal"></label>
+          <label>Mobile money, GY$ <input name="mmg" type="number" min="0" step="any" inputmode="decimal"></label>
+        </div>
+        <div data-step="payday">
+          <p>When do you get paid next?</p>
+          <label>Next payday <input name="payday" type="date"></label>
+          <label>How often <select name="frequency"><option value="monthly">Monthly</option><option value="biweekly">Every 2 weeks</option><option value="weekly">Weekly</option></select></label>
+          <label id="pay-amount-row">Usual pay, GY$ (optional, adds it for you each payday) <input name="pay" type="number" min="0" step="any" inputmode="decimal"></label>
+        </div>
+        <div data-step="target">
+          <p>How much do you want to save each month?</p>
+          <label>Monthly savings target, GY$ <input name="target" type="number" min="0" step="any" inputmode="decimal"></label>
+        </div>
+        <p id="setup-error" class="spend" role="alert"></p>
+        <div class="buttons"><button type="button" id="setup-back" class="ghost">Back</button><button id="setup-next">Next</button></div>
+        <button type="button" id="setup-skip" class="link">Skip for now</button>
+      </form>
+    </dialog>
+
+    <footer><span id="rate-line"></span> · <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener">Rates By Exchange Rate API</a></footer>
+  </main>
+<script src="config.js"></script>
+<script src="logic.js"></script>
+<script src="store.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
